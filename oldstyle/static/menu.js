@@ -19,7 +19,40 @@
   var ICON_CLOSE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
   var narrow = window.matchMedia('(max-width: 800px)');
 
+  /* 広い画面では目次（#menubar）自身がスクロールする。頁を移ると読み直されて先頭に戻ってしまうので、
+     スクロール位置を sessionStorage に覚えておき、次の頁で戻す（言語を切り替えたときも同じ）。
+     戻したあと、いまの頁の項目が見えていなければ（検索や前後のリンクで飛んだとき）、真ん中に寄せる。
+     狭い画面では引き出しを開くたびに下の setOpen が合わせるので、ここでは何もしない。
+     head で読み込むため、目次の直後に置いた小さな script から呼ぶ（描画前に戻して、ちらつきを防ぐ）。
+     同じホストに別のサイトも載るので、キーには menu.js の置き場所（サイトのルート）を含める */
+  var KEY = 'ukadoc-menu-scroll:' + (document.currentScript ? new URL('.', document.currentScript.src).pathname : '');
+  var scrollReady = false;
+  window.ukadocRestoreMenu = function () {
+    if (scrollReady) return;
+    var menu = document.getElementById('menubar');
+    if (!menu) return;
+    scrollReady = true;
+    if (!narrow.matches) {
+      var saved = NaN;
+      try { saved = parseInt(sessionStorage.getItem(KEY), 10); } catch (e) {}
+      if (saved > 0) menu.scrollTop = saved;
+      var cur = menu.querySelector('[aria-current="page"]');
+      if (cur) {
+        var c = cur.getBoundingClientRect();
+        var b = menu.getBoundingClientRect();
+        if (c.top < b.top || c.bottom > b.bottom) {
+          menu.scrollTop += c.top - b.top - menu.clientHeight / 2;
+        }
+      }
+    }
+    menu.addEventListener('scroll', function () {
+      if (narrow.matches) return;
+      try { sessionStorage.setItem(KEY, String(menu.scrollTop)); } catch (e) {}
+    });
+  };
+
   function init() {
+    window.ukadocRestoreMenu();
     var drawer = document.getElementById('menubar');
     if (!drawer) return;
     var labels = LABELS[root.lang] || LABELS.ja;
